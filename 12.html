@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Mashina 3D</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    min-height: 100vh; background: #0f1218; color: #f4f4f2;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 10px; padding: 10px; user-select: none; touch-action: manipulation;
+  }
+  .panel { display: flex; justify-content: space-between; align-items: center; width: min(360px, 100%); font-weight: 600; font-size: 16px; }
+  .oyna { position: relative; width: min(360px, 100%); }
+  canvas { width: 100%; height: auto; display: block; border-radius: 12px; }
+  .parda {
+    position: absolute; inset: 0; border-radius: 12px; background: rgba(12,15,22,.82);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 10px; padding: 16px; text-align: center;
+  }
+  .yashirin { display: none; }
+  h1 { margin: 0 0 4px; font-size: 30px; }
+  h2 { margin: 0; font-size: 22px; }
+  p { margin: 0; opacity: .85; line-height: 1.45; font-size: 14px; }
+  button { font: inherit; font-weight: 700; cursor: pointer; border: 0; color: #fff; }
+  button:focus-visible { outline: 3px solid #f2c94c; outline-offset: 2px; }
+  .katta { width: 230px; padding: 13px; font-size: 18px; border-radius: 10px; background: #e5484d; }
+  .ikkinchi { background: #2e343d; }
+  .kichik { padding: 4px 12px; border-radius: 8px; background: #2e343d; font-size: 16px; }
+  .qator { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  .tanla { padding: 8px 13px; border-radius: 8px; border: 2px solid transparent; background: #2e343d; }
+  .tanla.faol { border-color: #f2c94c; }
+  .rang { width: 36px; height: 36px; border-radius: 50%; border: 3px solid transparent; }
+  .rang.faol { border-color: #fff; }
+  .boshqaruv { display: none; gap: 10px; width: min(360px, 100%); }
+  .tugma { flex: 1; padding: 16px 0; font-size: 26px; border-radius: 10px; background: #2e343d; }
+  .tugma:active { background: #3d4652; }
+  @media (pointer: coarse) { .boshqaruv { display: flex; } }
+</style>
+</head>
+<body>
+  <div class="panel">
+    <span>Ball: <span id="ball">0</span></span>
+    <span id="tezlikEl">0 km/s</span>
+    <span>Rekord: <span id="rekord">0</span></span>
+    <button class="kichik" id="btnPauza" aria-label="To'xtatish">⏸</button>
+  </div>
+
+  <div class="oyna">
+    <canvas id="c" width="360" height="560"></canvas>
+
+    <!-- 1. MENYU -->
+    <div class="parda" id="menyu">
+      <h1>Mashina 3D</h1>
+      <button class="katta" id="btnOyna">1. O'ynash</button>
+      <button class="katta ikkinchi" id="btnSozlama">2. Sozlamalar</button>
+      <p>← → yoki A / D: burilish<br>W: gaz &nbsp;·&nbsp; S: tormoz<br>P yoki Esc: to'xtatish</p>
+    </div>
+
+    <!-- 2. SOZLAMALAR -->
+    <div class="parda yashirin" id="sozlamalar">
+      <h2>Sozlamalar</h2>
+      <p>Mashina</p>
+      <div class="qator" id="modellar"></div>
+      <p>Rangi</p>
+      <div class="qator" id="ranglar"></div>
+      <p>Qiyinlik</p>
+      <div class="qator" id="qiyinlik">
+        <button class="tanla" data-q="0">Oson</button>
+        <button class="tanla" data-q="1">O'rta</button>
+        <button class="tanla" data-q="2">Qiyin</button>
+      </div>
+      <button class="katta ikkinchi" id="btnOrqaga">Orqaga</button>
+    </div>
+
+    <!-- TO'XTATILDI -->
+    <div class="parda yashirin" id="pauza">
+      <h2>To'xtatildi</h2>
+      <button class="katta" id="btnDavom">Davom etish</button>
+      <button class="katta ikkinchi" id="btnPMenyu">Menyu</button>
+      <p>P yoki Esc: davom etish</p>
+    </div>
+
+    <!-- O'YIN TUGADI -->
+    <div class="parda yashirin" id="tugadi">
+      <h2>To'qnashuv!</h2>
+      <p id="natija"></p>
+      <button class="katta" id="btnQayta">Qayta o'ynash</button>
+      <button class="katta ikkinchi" id="btnMenyu">Menyu</button>
+    </div>
+  </div>
+
+  <div class="boshqaruv">
+    <button class="tugma" id="chap" aria-label="Chapga">←</button>
+    <button class="tugma" id="tormoz" aria-label="Tormoz">▼</button>
+    <button class="tugma" id="gaz" aria-label="Gaz">▲</button>
+    <button class="tugma" id="ong" aria-label="O'ngga">→</button>
+  </div>
+
+<script>
+(() => {
+  const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+  const W = 360, H = 560, HOR = 150, CX = W / 2, HALF = W * 0.46, HP = 170;
+  const PZ = 1.12;                      // o'yinchi mashinasi masofasi (Z)
+  const YONLAR = [-0.62, 0, 0.62];      // 3 ta yo'l
+  const MUL = [0.8, 1, 1.25];           // qiyinlik bo'yicha tezlik
+  const EG = [0.6, 0.85, 1];            // burilish kuchi
+  const RANGLAR = ['#e5484d', '#3b82f6', '#22c55e', '#f2c94c', '#a855f7', '#f4f4f2'];
+  const RAQIB_RANG = ['#4aa3ff', '#46c28a', '#b57bee', '#ff9f43', '#d9d9d9', '#ff7a90'];
+
+  // Mashina modellari: w eni, l uzunligi, h kuzov balandligi,
+  // kh/kz/kl/kw — kabina (balandligi, boshlanishi, uzunligi, eni), arka — orqa oyna
+  const MODELLAR = {
+    matiz:  { nom: 'Matiz',  w: .25, l: .20, h: .085, kh: .075, kz: .12, kl: .62, kw: .82, arka: true },
+    damas:  { nom: 'Damas',  w: .28, l: .27, h: .130, kh: .045, kz: .04, kl: .92, kw: .92, arka: true },
+    nexia:  { nom: 'Nexia',  w: .30, l: .30, h: .085, kh: .065, kz: .30, kl: .42, kw: .78, arka: false },
+    cobalt: { nom: 'Cobalt', w: .31, l: .33, h: .090, kh: .065, kz: .27, kl: .46, kw: .80, arka: false }
+  };
+  const KALITLAR = Object.keys(MODELLAR);
+
+  const $ = id => document.getElementById(id);
+  const ballEl = $('ball'), rekordEl = $('rekord'), tezlikEl = $('tezlikEl');
+
+  // ---------- Sozlamalar (saqlanadi) ----------
+  const sozlama = { qiyin: 1, rang: RANGLAR[0], model: 'matiz' };
+  try {
+    const s = JSON.parse(localStorage.getItem('mashina3d') || 'null');
+    if (s) {
+      if (s.qiyin >= 0 && s.qiyin <= 2) sozlama.qiyin = s.qiyin;
+      if (s.rang) sozlama.rang = s.rang;
+      if (MODELLAR[s.model]) sozlama.model = s.model;
+    }
+  } catch (e) {}
+  let rekord = 0;
+  try { rekord = +localStorage.getItem('mashina3d-rekord') || 0; } catch (e) {}
+  rekordEl.textContent = rekord;
+  const saqla = () => { try { localStorage.setItem('mashina3d', JSON.stringify(sozlama)); } catch (e) {} };
+
+  // ---------- Holat ----------
+  let holat = 'menyu';      // menyu | sozlamalar | play | pauza | crash | tugadi
+  let px = 0, scroll = 0, vaqt = 0, ball = 0, tezlik = 3, gaz = 1, shake = 0, crashT = 0, spawnT = 0;
+  let egrilik = 0, egMaqsad = 0, egT = 3, soat = 0;   // yo'l burilishi: -1 chap, +1 o'ng
+  let enemies = [];
+  const tugma = { chap: false, ong: false, gaz: false, tormoz: false };
+
+  // ---------- Rang yordamchilari ----------
+  function mix(hex, t, to) {
+    const n = parseInt(hex.slice(1), 16);
+    const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+    const f = v => Math.round(v + (to - v) * t);
+    return `rgb(${f(r)},${f(g)},${f(b)})`;
+  }
+
+  // ---------- 3D proyeksiya ----------
+  // X: yo'l bo'ylab (-1..1), Y: balandlik, Z: masofa (1 = eng yaqin)
+  function burilish(Z) { const d = Math.min(Z, 20) - 1; return egrilik * 0.04 * d * d; }
+  function P(X, Y, Z) {
+    const s = 1 / Z;
+    return [CX + (X + burilish(Z)) * HALF * s, HOR + (H - HOR) * s - Y * HP * s];
+  }
+  function poly(pts, color) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    ctx.closePath(); ctx.fill();
+  }
+  function quadZ(xa, xb, za, zb, col) {
+    poly([P(xa, 0, za), P(xb, 0, za), P(xb, 0, zb), P(xa, 0, zb)], col);
+  }
+  function box(X, Z, w, y0, h, l, c) {
+    const x0 = X - w / 2, x1 = X + w / 2, zn = Z, zf = Z + l, y1 = y0 + h;
+    if (X > 0.03)       poly([P(x0, y0, zn), P(x0, y0, zf), P(x0, y1, zf), P(x0, y1, zn)], c.side);
+    else if (X < -0.03) poly([P(x1, y0, zn), P(x1, y0, zf), P(x1, y1, zf), P(x1, y1, zn)], c.side);
+    poly([P(x0, y1, zn), P(x1, y1, zn), P(x1, y1, zf), P(x0, y1, zf)], c.top);   // tepa
+    poly([P(x0, y0, zn), P(x1, y0, zn), P(x1, y1, zn), P(x0, y1, zn)], c.rear);  // orqa
+  }
+
+  const GOLD = { top: '#222', rear: '#0b0b0b', side: '#000' };
+  function mashina(X, Z, col, alpha, oyinchi, m, tormoz) {
+    const w = m.w, h = m.h, l = m.l;
+    ctx.globalAlpha = alpha;
+    // soya
+    poly([P(X - w * .62, 0, Z), P(X + w * .62, 0, Z), P(X + w * .62, 0, Z + l), P(X - w * .62, 0, Z + l)], 'rgba(0,0,0,.35)');
+    // g'ildiraklar
+    for (const dx of [-w / 2, w / 2]) {
+      box(X + dx, Z + l * 0.10, 0.05, 0, 0.045, 0.07, GOLD);
+      box(X + dx, Z + l * 0.68, 0.05, 0, 0.045, 0.07, GOLD);
+    }
+    // kuzov
+    const body = { top: mix(col, .25, 255), rear: col, side: mix(col, .4, 0) };
+    box(X, Z, w, 0.01, h, l, body);
+    const x0 = X - w / 2, x1 = X + w / 2, zl = Z - 0.001;
+    // orqa oyna (Matiz, Damas)
+    if (m.arka) {
+      poly([P(x0 + .03, 0.01 + h * 0.48, zl), P(x1 - .03, 0.01 + h * 0.48, zl), P(x1 - .03, 0.01 + h * 0.92, zl), P(x0 + .03, 0.01 + h * 0.92, zl)], '#1c2733');
+    }
+    // orqa chiroqlar (tormozda yorqinroq)
+    const yl0 = 0.01 + h * 0.30, yl1 = yl0 + 0.022;
+    const lamp = tormoz ? '#ffd9d9' : (oyinchi ? '#ff5a5a' : '#ff2d2d');
+    poly([P(x0 + .015, yl0, zl), P(x0 + .075, yl0, zl), P(x0 + .075, yl1, zl), P(x0 + .015, yl1, zl)], lamp);
+    poly([P(x1 - .075, yl0, zl), P(x1 - .015, yl0, zl), P(x1 - .015, yl1, zl), P(x1 - .075, yl1, zl)], lamp);
+    // kabina
+    const kab = { top: mix(col, .15, 255), rear: '#1c2733', side: '#141c26' };
+    box(X, Z + l * m.kz, w * m.kw, 0.01 + h, m.kh, l * m.kl, kab);
+    ctx.globalAlpha = 1;
+  }
+
+  function daraxt(X, Z) {
+    poly([P(X - .03, 0, Z), P(X + .03, 0, Z), P(X + .03, .12, Z), P(X - .03, .12, Z)], '#4a3320');
+    poly([P(X - .17, .10, Z), P(X + .17, .10, Z), P(X, .42, Z)], '#1b5e3b');
+    poly([P(X - .13, .26, Z), P(X + .13, .26, Z), P(X, .58, Z)], '#24794c');
+  }
+
+  // ---------- Chizish ----------
+  function manzara() {
+    // osmon
+    const g = ctx.createLinearGradient(0, 0, 0, HOR);
+    g.addColorStop(0, '#16213d'); g.addColorStop(1, '#e9a46a');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, HOR + 1);
+    // tog'lar (burilishga qarab siljiydi)
+    ctx.save(); ctx.translate(-egrilik * 30, 0);
+    poly([[-60, HOR], [-60, HOR - 40], [0, HOR - 30], [60, HOR - 58], [110, HOR - 26], [190, HOR - 74], [262, HOR - 30], [312, HOR - 52], [W, HOR - 22], [W + 60, HOR - 40], [W + 60, HOR]], '#2a3350');
+    ctx.restore();
+    // yer
+    const gr = ctx.createLinearGradient(0, HOR, 0, H);
+    gr.addColorStop(0, '#2c5a3e'); gr.addColorStop(1, '#183a27');
+    ctx.fillStyle = gr; ctx.fillRect(0, HOR, W, H - HOR);
+    // yo'l
+    quadZ(-1, 1, 0.75, 70, '#3a3f48');
+    // chekka chiziqlari va uzuq chiziqlar
+    const SEG = 0.8, ph = scroll % (2 * SEG);
+    for (let k = 0; k < 40; k++) {
+      const z0 = 0.75 + k * SEG - ph, z1 = z0 + SEG;
+      if (z1 <= 0.75) continue;
+      const za = Math.max(z0, 0.75);
+      const c = (k % 2) ? '#e5484d' : '#f4f4f2';
+      quadZ(-1.08, -1, za, z1, c);
+      quadZ(1, 1.08, za, z1, c);
+      if (k % 2 === 0) {
+        quadZ(-0.3225, -0.2975, za, z1, '#f2c94c');
+        quadZ(0.2975, 0.3225, za, z1, '#f2c94c');
+      }
+    }
+    // daraxtlar
+    const TS = 2.6, tp = scroll % TS;
+    for (let k = 9; k >= 0; k--) {
+      const z = 1.0 + k * TS - tp;
+      if (z < 1.0) continue;
+      daraxt(-1.55, z);
+      daraxt(1.55, z + TS / 2);
+    }
+    // ufqdagi tuman
+    const fg = ctx.createLinearGradient(0, HOR - 4, 0, HOR + 70);
+    fg.addColorStop(0, 'rgba(233,164,106,.85)'); fg.addColorStop(1, 'rgba(233,164,106,0)');
+    ctx.fillStyle = fg; ctx.fillRect(0, HOR - 4, W, 74);
+  }
+
+  function chiz() {
+    ctx.save();
+    if (shake > 0) ctx.translate((Math.random() - .5) * 10 * shake, (Math.random() - .5) * 10 * shake);
+    manzara();
+    const list = enemies.map(e => ({ x: e.x, z: e.z, c: e.c, a: Math.min(1, (16 - e.z) / 2.5), p: false, m: e.m, b: false }));
+    list.push({ x: px, z: PZ, c: sozlama.rang, a: 1, p: true, m: MODELLAR[sozlama.model], b: holat === 'play' && tugma.tormoz });
+    list.sort((a, b) => b.z - a.z);
+    for (const m of list) mashina(m.x, m.z, m.c, Math.max(0, m.a), m.p, m.m, m.b);
+    ctx.restore();
+  }
+
+  // ---------- O'yin mantiqi ----------
+  function boshlash() {
+    px = 0; enemies = []; ball = 0; vaqt = 0; shake = 0; spawnT = 0.5; scroll = 0; egMaqsad = 0; egT = 3; gaz = 1;
+    holat = 'play';
+    korsat(null);
+  }
+
+  function tugatish() { holat = 'crash'; crashT = 0.6; shake = 1; }
+
+  function natijaKorsat() {
+    const b = Math.floor(ball);
+    const yangi = b > rekord;
+    if (yangi) {
+      rekord = b; rekordEl.textContent = rekord;
+      try { localStorage.setItem('mashina3d-rekord', rekord); } catch (e) {}
+    }
+    $('natija').innerHTML = 'Natija: <b>' + b + '</b>' + (yangi ? '<br>Yangi rekord!' : '');
+    holat = 'tugadi';
+    korsat('tugadi');
+    $('btnQayta').focus();
+  }
+
+  function yangila(dt) {
+    if (holat === 'play') {
+      vaqt += dt;
+      // W — gaz, S — tormoz
+      const gz = (tugma.gaz ? 1 : 0) - (tugma.tormoz ? 1 : 0);
+      gaz += ((gz > 0 ? 1.5 : gz < 0 ? 0.45 : 1) - gaz) * Math.min(1, dt * 3);
+      tezlik = (3 + Math.min(vaqt * 0.09, 3.2)) * MUL[sozlama.qiyin] * gaz;
+
+      // yo'l burilishi
+      egT -= dt;
+      if (egT <= 0) {
+        const r = Math.random();
+        egMaqsad = r < 0.3 ? 0 : (r < 0.65 ? -1 : 1) * (0.6 + Math.random() * 0.4) * EG[sozlama.qiyin];
+        egT = 3 + Math.random() * 3;
+      }
+      egrilik += (egMaqsad - egrilik) * Math.min(1, dt * 1.2);
+
+      const me = MODELLAR[sozlama.model];
+      const yon = (tugma.chap ? -1 : 0) + (tugma.ong ? 1 : 0);
+      px += yon * 1.7 * dt - egrilik * 0.12 * tezlik * dt;   // burilishda mashinani tashqariga suradi
+      const lim = 0.97 - me.w / 2;
+      px = Math.max(-lim, Math.min(lim, px));                // CHEKKAGA CHIQMAYDI
+
+      scroll += tezlik * dt;
+      ball += tezlik * dt * 8;
+      ballEl.textContent = Math.floor(ball);
+      tezlikEl.textContent = Math.floor(tezlik * 28) + ' km/s';
+
+      spawnT -= dt;
+      if (spawnT <= 0 && !enemies.some(e => e.z > 10.5)) {
+        const yo = YONLAR.slice().sort(() => Math.random() - .5);
+        const n = Math.random() < 0.15 + 0.1 * sozlama.qiyin ? 2 : 1;   // ikkitasi bo'lsa ham bitta yo'l bo'sh qoladi
+        for (let i = 0; i < n; i++) {
+          const mk = MODELLAR[KALITLAR[Math.floor(Math.random() * KALITLAR.length)]];
+          enemies.push({ x: yo[i] + (Math.random() - .5) * 0.08, z: 16, m: mk, c: RAQIB_RANG[Math.floor(Math.random() * RAQIB_RANG.length)] });
+        }
+        spawnT = 0.2;
+      }
+      for (const e of enemies) e.z -= tezlik * dt;
+      enemies = enemies.filter(e => e.z + e.m.l > 0.7);
+
+      for (const e of enemies) {
+        if (Math.abs(e.x - px) < (me.w + e.m.w) / 2 * 0.86 && e.z < PZ + me.l - 0.03 && e.z + e.m.l > PZ + 0.03) { tugatish(); break; }
+      }
+    } else if (holat === 'crash') {
+      crashT -= dt; shake = Math.max(0, crashT / 0.6);
+      if (crashT <= 0) { shake = 0; natijaKorsat(); }
+    } else if (holat === 'pauza') {
+      // hammasi to'xtagan
+    } else {
+      scroll += 1.6 * dt;   // menyuda yo'l sekin harakatlanadi
+      soat += dt; egrilik += (Math.sin(soat * 0.4) * 0.7 - egrilik) * Math.min(1, dt * 1.5);
+      px = 0;
+    }
+  }
+
+  let oxirgi = performance.now();
+  function sikl(t) {
+    const dt = Math.min(0.05, (t - oxirgi) / 1000);
+    oxirgi = t;
+    yangila(dt);
+    chiz();
+    requestAnimationFrame(sikl);
+  }
+
+  // ---------- Menyu, pauza va oynalar ----------
+  function korsat(nom) {
+    for (const id of ['menyu', 'sozlamalar', 'pauza', 'tugadi']) $(id).classList.toggle('yashirin', id !== nom);
+  }
+  function menyuga() {
+    holat = 'menyu'; enemies = []; korsat('menyu'); $('btnOyna').focus();
+    tezlikEl.textContent = '0 km/s';
+  }
+  function sozlamagaOt() { holat = 'sozlamalar'; korsat('sozlamalar'); belgila(); }
+  function pauza() {
+    if (holat !== 'play') return;
+    holat = 'pauza'; tugma.chap = tugma.ong = tugma.gaz = tugma.tormoz = false;
+    korsat('pauza'); $('btnDavom').focus();
+  }
+  function davom() {
+    if (holat !== 'pauza') return;
+    holat = 'play'; korsat(null);
+  }
+
+  function belgila() {
+    document.querySelectorAll('#qiyinlik .tanla').forEach(b => b.classList.toggle('faol', +b.dataset.q === sozlama.qiyin));
+    document.querySelectorAll('#ranglar .rang').forEach(b => b.classList.toggle('faol', b.dataset.r === sozlama.rang));
+    document.querySelectorAll('#modellar .tanla').forEach(b => b.classList.toggle('faol', b.dataset.m === sozlama.model));
+  }
+
+  KALITLAR.forEach(k => {
+    const b = document.createElement('button');
+    b.className = 'tanla'; b.textContent = MODELLAR[k].nom; b.dataset.m = k;
+    b.onclick = () => { sozlama.model = k; saqla(); belgila(); };
+    $('modellar').appendChild(b);
+  });
+  RANGLAR.forEach(r => {
+    const b = document.createElement('button');
+    b.className = 'rang'; b.style.background = r; b.dataset.r = r; b.setAttribute('aria-label', 'Rang ' + r);
+    b.onclick = () => { sozlama.rang = r; saqla(); belgila(); };
+    $('ranglar').appendChild(b);
+  });
+  document.querySelectorAll('#qiyinlik .tanla').forEach(b => {
+    b.onclick = () => { sozlama.qiyin = +b.dataset.q; saqla(); belgila(); };
+  });
+
+  $('btnOyna').onclick = boshlash;
+  $('btnSozlama').onclick = sozlamagaOt;
+  $('btnOrqaga').onclick = menyuga;
+  $('btnQayta').onclick = boshlash;
+  $('btnMenyu').onclick = menyuga;
+  $('btnDavom').onclick = davom;
+  $('btnPMenyu').onclick = menyuga;
+  $('btnPauza').onclick = () => { if (holat === 'play') pauza(); else if (holat === 'pauza') davom(); };
+
+  // ---------- Boshqaruv ----------
+  const CHAP = ['ArrowLeft', 'a', 'A'], ONG = ['ArrowRight', 'd', 'D'];
+  const GAZ = ['ArrowUp', 'w', 'W'], TORMOZ = ['ArrowDown', 's', 'S'];
+
+  addEventListener('keydown', e => {
+    const k = e.key;
+    if (CHAP.includes(k))   { tugma.chap = true;   e.preventDefault(); }
+    if (ONG.includes(k))    { tugma.ong = true;    e.preventDefault(); }
+    if (GAZ.includes(k))    { tugma.gaz = true;    e.preventDefault(); }
+    if (TORMOZ.includes(k)) { tugma.tormoz = true; e.preventDefault(); }
+
+    if (holat === 'menyu') {
+      if (k === '1') boshlash();
+      if (k === '2') sozlamagaOt();
+    } else if (holat === 'sozlamalar') {
+      if (k === 'Escape' || k === '0') menyuga();
+    } else if (holat === 'tugadi') {
+      if (k === 'r' || k === 'R') boshlash();
+      if (k === 'Escape' || k === 'm' || k === 'M') menyuga();
+    } else if (holat === 'play') {
+      if (k === 'Escape' || k === 'p' || k === 'P' || k === ' ') { pauza(); e.preventDefault(); }
+    } else if (holat === 'pauza') {
+      if (k === 'Escape' || k === 'p' || k === 'P') davom();
+      if (k === 'm' || k === 'M') menyuga();
+    }
+  });
+  addEventListener('keyup', e => {
+    const k = e.key;
+    if (CHAP.includes(k))   tugma.chap = false;
+    if (ONG.includes(k))    tugma.ong = false;
+    if (GAZ.includes(k))    tugma.gaz = false;
+    if (TORMOZ.includes(k)) tugma.tormoz = false;
+  });
+  addEventListener('blur', () => {
+    tugma.chap = tugma.ong = tugma.gaz = tugma.tormoz = false;
+    pauza();   // oynadan chiqsangiz o'yin o'zi to'xtaydi
+  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pauza(); });
+
+  function ushlash(el, nom) {
+    const on = e => { tugma[nom] = true; e.preventDefault(); };
+    const off = () => { tugma[nom] = false; };
+    el.addEventListener('pointerdown', on);
+    el.addEventListener('pointerup', off);
+    el.addEventListener('pointerleave', off);
+    el.addEventListener('pointercancel', off);
+  }
+  ushlash($('chap'), 'chap');
+  ushlash($('ong'), 'ong');
+  ushlash($('gaz'), 'gaz');
+  ushlash($('tormoz'), 'tormoz');
+
+  requestAnimationFrame(sikl);
+})();
+</script>
+</body>
+</html>
